@@ -1900,6 +1900,105 @@ XML
     }
 
     /**
+     * @return array<array{string, string|null}>
+     */
+    public static function getIconUrlDataProvider(): array
+    {
+        return [
+            'Test Atom 1.0 Icon' => [
+<<<XML
+<feed xmlns="http://www.w3.org/2005/Atom">
+	<icon>http://example.com/icon.png</icon>
+</feed>
+XML
+                ,
+                'http://example.com/icon.png',
+            ],
+            'Test Atom 1.0 Icon priority over RSS 2.0 image' => [
+<<<XML
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<atom:icon>http://example.com/icon.png</atom:icon>
+		<image>
+			<url>http://example.com/image.png</url>
+			<width>32</width>
+			<height>32</height>
+		</image>
+	</channel>
+</rss>
+XML
+                ,
+                'http://example.com/icon.png',
+            ],
+            'Test Atom 1.0 Logo is not an icon' => [
+<<<XML
+<feed xmlns="http://www.w3.org/2005/Atom">
+	<logo>http://example.com/logo.png</logo>
+</feed>
+XML
+                ,
+                null,
+            ],
+            'Test RSS 2.0 Square image' => [
+<<<XML
+<rss version="2.0">
+	<channel>
+		<image>
+			<url>http://example.com/icon.png</url>
+			<width>32</width>
+			<height>32</height>
+		</image>
+	</channel>
+</rss>
+XML
+                ,
+                'http://example.com/icon.png',
+            ],
+            'Test RSS 2.0 Default image not square' => [
+<<<XML
+<rss version="2.0">
+	<channel>
+		<image>
+			<url>http://example.com/image.png</url>
+		</image>
+	</channel>
+</rss>
+XML
+                ,
+                null,
+            ],
+            'Test RSS 2.0 Non Square Image' => [
+<<<XML
+<rss version="2.0">
+	<channel>
+		<image>
+			<url>http://example.com/image.png</url>
+			<width>32</width>
+			<height>31</height>
+		</image>
+	</channel>
+</rss>
+XML
+                ,
+                null,
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider getIconUrlDataProvider
+     */
+    public function test_get_icon_url(string $data, ?string $expected): void
+    {
+        $feed = new SimplePie();
+        $feed->set_raw_data($data);
+        $feed->enable_cache(false);
+        $feed->init();
+
+        self::assertSame($expected, $feed->get_icon_url());
+    }
+
+    /**
      * @return array<array{string, int|null}>
      */
     public static function getImageWidthDataProvider(): array
@@ -3146,5 +3245,58 @@ XML
         $feed->init();
 
         self::assertSame($expected, $feed->get_title());
+    }
+
+    public function test_atom_feed_with_https_namespace_is_parsed(): void
+    {
+        $data = <<<XML
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="https://www.w3.org/2005/Atom">
+    <title>Feed Title</title>
+    <link href="https://example.com/"/>
+    <entry>
+        <title>Entry Title</title>
+        <link href="https://example.com/entry"/>
+        <id>https://example.com/entry</id>
+        <updated>2022-09-06T19:07:33Z</updated>
+        <summary>Entry summary</summary>
+    </entry>
+</feed>
+XML;
+        $feed = new SimplePie();
+        $feed->set_raw_data($data);
+        $feed->enable_cache(false);
+
+        self::assertTrue($feed->init());
+        self::assertNull($feed->error());
+        self::assertSame(SimplePie::TYPE_ATOM_10, $feed->get_type());
+        self::assertSame('Feed Title', $feed->get_title());
+        self::assertSame(1, $feed->get_item_quantity());
+        $item = $feed->get_item(0);
+        self::assertNotNull($item);
+        self::assertSame('Entry Title', $item->get_title());
+        self::assertSame('Entry summary', $item->get_description());
+    }
+
+    public function test_whitespace_before_xml_declaration_is_ignored(): void
+    {
+        $feed = new SimplePie();
+        $feed->set_raw_data("\n \t\r\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel><title>Feed Title</title><item><title>Item</title></item></channel></rss>");
+        $feed->enable_cache(false);
+
+        self::assertTrue($feed->init());
+        self::assertNull($feed->error());
+        self::assertSame('Feed Title', $feed->get_title());
+        self::assertCount(1, $feed->get_items());
+    }
+
+    public function test_whitespace_after_byte_order_mark_is_ignored(): void
+    {
+        $feed = new SimplePie();
+        $feed->set_raw_data("\xEF\xBB\xBF\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel><title>Feed Title</title></channel></rss>");
+        $feed->enable_cache(false);
+
+        self::assertTrue($feed->init());
+        self::assertSame('Feed Title', $feed->get_title());
     }
 }
